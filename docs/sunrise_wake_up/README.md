@@ -54,21 +54,29 @@ Choose what happens when Home Assistant sees the light switch off during the sun
 | Cancel | End the sunrise and leave the light off. |
 | Continue | Immediately turn the light back on and continue from the current brightness step. |
 | Pause | Wait for the light to turn on, restore the current step and resume the timer. |
-| Snooze | Wait for the configured snooze duration, then restore the current step and resume the timer. |
+| Snooze | Wait for the configured snooze duration (5 minutes by default), then restore the current step and resume the timer. |
 
 Brightness adjustments while the light stays on last until the next scheduled update.
 
-## After the sunrise
+## After your wake-up routine
 
-Use **When the sunrise finishes** to choose what happens once the lamp reaches its final brightness.
+Use **Light after your wake-up routine** to choose what happens once the lamp reaches its final brightness.
 
 | Option | Result |
 | --- | --- |
 | Leave the light on | Keep the final brightness until someone or another automation changes it. |
 | Turn off | Choose how long the light stays on after your wake-up routine. At 0 minutes (the default), it turns off right away. Switching it off during the countdown cancels the timer. |
-| Run custom actions | Run the sequence in **Custom actions after sunrise**, for example to play music or activate a scene. The lamp stays at its final brightness unless an action changes it. |
 
 By default, the light stays on after your wake-up routine.
+
+## Actions before and after your wake-up routine
+
+Both action lists are optional and work with either light setting.
+
+- **Actions before your wake-up routine** run once at the scheduled start. For example, start a playlist. The light starts brightening when these actions finish.
+- **Actions after your wake-up routine** run once after the light reaches its final brightness and any shutoff delay ends. For example, open the blinds. Switching off the light during the countdown ends the delay early and runs these actions.
+
+Cancelling the wake-up during brightening skips the after actions. Pausing or snoozing resumes the same routine without repeating the before actions.
 
 ## Updates
 

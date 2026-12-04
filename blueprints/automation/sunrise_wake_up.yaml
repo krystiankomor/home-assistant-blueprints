@@ -75,11 +75,12 @@ blueprint:
           options: [cancel, continue, pause, snooze]
     snooze_minutes:
       name: Snooze duration
-      default: 9
+      description: This delay applies only when you choose Snooze as the response to switching the light off.
+      default: 5
       selector:
         number: {min: 1, max: 60, step: 1, unit_of_measurement: min, mode: box}
     finish_mode:
-      name: When the sunrise finishes
+      name: Light after your wake-up routine
       description: Choose what happens when the light reaches its final brightness.
       default: keep_on
       selector:
@@ -89,17 +90,21 @@ blueprint:
               value: keep_on
             - label: Turn off
               value: turn_off
-            - label: Run custom actions
-              value: custom
     shutoff_minutes:
       name: Shutoff delay
       description: Choose how long the light stays on after your wake-up routine. At 0 minutes (the default), it turns off right away.
       default: 0
       selector:
         number: {min: 0, max: 240, step: 1, unit_of_measurement: min, mode: box}
+    start_actions:
+      name: Actions before your wake-up routine
+      description: These optional actions run before the light starts brightening.
+      default: []
+      selector:
+        action: {}
     finish_actions:
-      name: Custom actions after sunrise
-      description: Used only with Run custom actions. For example, start a playlist or activate a scene.
+      name: Actions after your wake-up routine
+      description: These optional actions run when the routine finishes, including any shutoff delay.
       default: []
       selector:
         action: {}
@@ -125,6 +130,7 @@ actions:
     then:
       - stop: Final brightness must be at least the initial brightness.
         error: true
+  - sequence: !input start_actions
   - variables:
       seconds: "{{ duration * 60 }}"
       exponent: "{{ {'linear': 1, 'quadratic': 2, 'cubic': 3, 'custom': custom_power}[curve] }}"
@@ -172,19 +178,14 @@ actions:
       entity_id: !input lamp
     data:
       brightness_pct: "{{ final_level }}"
-  - choose:
-      - conditions: "{{ finish_mode == 'custom' }}"
-        sequence: !input finish_actions
-      - conditions: "{{ finish_mode == 'turn_off' }}"
-        sequence:
-          - if: "{{ shutoff_minutes > 0 }}"
-            then:
-              - wait_template: "{{ not is_state(lamp, 'on') }}"
-                timeout:
-                  minutes: "{{ shutoff_minutes }}"
-              - if: "{{ wait.completed or not is_state(lamp, 'on') }}"
-                then:
-                  - stop: Light switched off or became unavailable during the shutoff delay.
+  - if: "{{ finish_mode == 'turn_off' }}"
+    then:
+      - wait_template: "{{ not is_state(lamp, 'on') }}"
+        timeout:
+          minutes: "{{ shutoff_minutes }}"
+      - if: "{{ shutoff_minutes == 0 or (not wait.completed and is_state(lamp, 'on')) }}"
+        then:
           - action: light.turn_off
             target:
               entity_id: !input lamp
+  - sequence: !input finish_actions
