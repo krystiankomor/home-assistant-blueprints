@@ -43,6 +43,24 @@ blueprint:
       default: 100
       selector:
         number: {min: 1, max: 100, step: 1, unit_of_measurement: "%"}
+    adjust_temperature:
+      name: Adjust color temperature during wake-up
+      description: On lights that support tunable white, change warmth along the selected brightness curve.
+      default: false
+      selector:
+        boolean: {}
+    initial_kelvin:
+      name: Initial color temperature
+      description: White tone at the start of the routine. Lower values look warmer.
+      default: 2700
+      selector:
+        number: {min: 1000, max: 10000, step: 50, unit_of_measurement: K, mode: box}
+    final_kelvin:
+      name: Final color temperature
+      description: White tone at the end of the routine. Higher values look cooler.
+      default: 5000
+      selector:
+        number: {min: 1000, max: 10000, step: 50, unit_of_measurement: K, mode: box}
     curve:
       name: Brightness curve
       description: >-
@@ -119,6 +137,9 @@ variables:
   interval: !input interval
   initial: !input initial
   final_level: !input final
+  adjust_temperature: !input adjust_temperature
+  initial_kelvin: !input initial_kelvin
+  final_kelvin: !input final_kelvin
   curve: !input curve
   custom_power: !input custom_power
   off_mode: !input off_mode
@@ -133,6 +154,11 @@ actions:
   - sequence: !input start_actions
   - variables:
       seconds: "{{ duration * 60 }}"
+      use_kelvin: "{{ adjust_temperature and 'color_temp' in (state_attr(lamp, 'supported_color_modes') or []) }}"
+      min_kelvin: "{{ state_attr(lamp, 'min_color_temp_kelvin') | int(1000) }}"
+      max_kelvin: "{{ state_attr(lamp, 'max_color_temp_kelvin') | int(10000) }}"
+      start_kelvin: "{{ [[initial_kelvin, min_kelvin] | max, max_kelvin] | min }}"
+      end_kelvin: "{{ [[final_kelvin, min_kelvin] | max, max_kelvin] | min }}"
       exponent: "{{ {'linear': 1, 'quadratic': 2, 'cubic': 3, 'custom': custom_power}[curve] }}"
   - repeat:
       count: "{{ (seconds / interval) | round(0, 'ceil') | int }}"
@@ -140,14 +166,17 @@ actions:
         - variables:
             elapsed: "{{ (repeat.index - 1) * interval }}"
             remaining: "{{ [interval, seconds - elapsed] | min }}"
-            level: "{{ (initial + (final_level - initial) * (elapsed / seconds) ** exponent) | round | int }}"
+            progress: "{{ (elapsed / seconds) ** exponent }}"
+            level: "{{ (initial + (final_level - initial) * progress) | round | int }}"
+            kelvin: "{{ (start_kelvin + (end_kelvin - start_kelvin) * progress) | round | int }}"
         - repeat:
             sequence:
               - action: light.turn_on
                 target:
                   entity_id: !input lamp
-                data:
-                  brightness_pct: "{{ level }}"
+                data: >-
+                  {{ dict(brightness_pct=level, color_temp_kelvin=kelvin)
+                     if use_kelvin else dict(brightness_pct=level) }}
               - wait_template: "{{ is_state(lamp, 'on') }}"
                 timeout: "00:00:30"
                 continue_on_timeout: false
@@ -176,8 +205,9 @@ actions:
   - action: light.turn_on
     target:
       entity_id: !input lamp
-    data:
-      brightness_pct: "{{ final_level }}"
+    data: >-
+      {{ dict(brightness_pct=final_level, color_temp_kelvin=end_kelvin)
+         if use_kelvin else dict(brightness_pct=final_level) }}
   - if: "{{ finish_mode == 'turn_off' }}"
     then:
       - wait_template: "{{ not is_state(lamp, 'on') }}"

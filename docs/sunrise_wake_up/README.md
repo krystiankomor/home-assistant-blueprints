@@ -31,6 +31,12 @@ The curve controls how quickly the light brightens between its initial and final
 
 For **Custom**, an exponent of 1 gives the linear curve, 2 gives quadratic and 3 gives cubic. Choose a value between 0 and 1 for a faster start, or above 1 for a slower start. For example, the default custom exponent of 1.5 falls between linear and quadratic.
 
+### Color temperature
+
+Enable **Adjust color temperature during wake-up** to change the white tone together with brightness. Choose the initial and final temperatures in kelvin. The defaults are 2700 K (warm white) and 5000 K (cooler white). You can reverse them for a warmer finish or use the same value to hold one white tone throughout.
+
+Both settings follow the same curve and update interval. With the default quadratic curve, halfway through the routine both have covered 25% of their range. For a lamp supporting 2700–5000 K, that means 3275 K at the halfway point. Pausing or snoozing resumes both from the same step. The blueprint limits the endpoints to the range reported by your light. Lights without a color temperature mode receive brightness updates only.
+
 ### Brightness update interval (advanced)
 
 The default 10-second interval works well for most wake-up routines. If the light brightens in noticeable jumps, try a shorter interval.
