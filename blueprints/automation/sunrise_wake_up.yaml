@@ -1,0 +1,182 @@
+blueprint:
+  name: Wake-up Light with Sunrise Effect
+  description: Gradually brighten a light on two independent schedules. Choose how the sunrise responds when someone switches the light off.
+  domain: automation
+  author: krystiankomor
+  source_url: https://github.com/krystiankomor/home-assistant-blueprints/blob/main/blueprints/automation/sunrise_wake_up.yaml
+  homeassistant:
+    min_version: "2024.10.0"
+  input:
+    lamp:
+      name: Dimmable light
+      selector:
+        entity:
+          filter:
+            - domain: light
+    weekday_time:
+      name: Weekday sunrise start
+      default: "06:30:00"
+      selector:
+        time: {}
+    weekday_days:
+      name: Weekday schedule days
+      description: Clear all days to disable this schedule.
+      default: [mon, tue, wed, thu, fri]
+      selector:
+        select: &days
+          multiple: true
+          options: [mon, tue, wed, thu, fri, sat, sun]
+    weekend_time:
+      name: Weekend sunrise start
+      default: "08:00:00"
+      selector:
+        time: {}
+    weekend_days:
+      name: Weekend schedule days
+      description: Clear all days to disable this schedule.
+      default: [sat, sun]
+      selector:
+        select: *days
+    duration:
+      name: Sunrise duration
+      default: 30
+      selector:
+        number: {min: 1, max: 180, step: 1, unit_of_measurement: min, mode: box}
+    initial:
+      name: Initial brightness
+      default: 1
+      selector:
+        number: {min: 1, max: 100, step: 1, unit_of_measurement: "%"}
+    final:
+      name: Final brightness
+      description: Set this at or above the initial brightness.
+      default: 100
+      selector:
+        number: {min: 1, max: 100, step: 1, unit_of_measurement: "%"}
+    curve:
+      name: Brightness curve
+      default: quadratic
+      selector:
+        select:
+          options: [linear, quadratic, cubic, custom]
+    custom_power:
+      name: Custom curve exponent
+      description: For the custom curve, values above 1 give a gentler start.
+      default: 1.5
+      selector:
+        number: {min: 0.1, max: 10, step: 0.1, mode: box}
+    interval:
+      name: Brightness update interval
+      default: 10
+      selector:
+        number: {min: 1, max: 300, step: 1, unit_of_measurement: s, mode: box}
+    off_mode:
+      name: When the light is switched off during sunrise
+      default: cancel
+      selector:
+        select:
+          options: [cancel, continue, pause, snooze]
+    snooze_minutes:
+      name: Snooze duration
+      default: 9
+      selector:
+        number: {min: 1, max: 60, step: 1, unit_of_measurement: min, mode: box}
+    shutoff_minutes:
+      name: Time at final brightness
+      description: Set to zero to leave the light on.
+      default: 0
+      selector:
+        number: {min: 0, max: 240, step: 1, unit_of_measurement: min, mode: box}
+
+mode: single
+max_exceeded: silent
+triggers:
+  - trigger: time
+    at: !input weekday_time
+    id: weekday
+  - trigger: time
+    at: !input weekend_time
+    id: weekend
+
+variables:
+  weekday_days: !input weekday_days
+  weekend_days: !input weekend_days
+  lamp: !input lamp
+  duration: !input duration
+  interval: !input interval
+  initial: !input initial
+  final_level: !input final
+  curve: !input curve
+  custom_power: !input custom_power
+  off_mode: !input off_mode
+  shutoff_minutes: !input shutoff_minutes
+
+conditions:
+  - condition: template
+    value_template: >-
+      {% set day = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'][now().weekday()] %}
+      {{ (trigger.id == 'weekday' and day in weekday_days)
+         or (trigger.id == 'weekend' and day in weekend_days) }}
+
+actions:
+  - if: "{{ final_level < initial }}"
+    then:
+      - stop: Final brightness must be at least the initial brightness.
+        error: true
+  - variables:
+      seconds: "{{ duration * 60 }}"
+      exponent: "{{ {'linear': 1, 'quadratic': 2, 'cubic': 3, 'custom': custom_power}[curve] }}"
+  - repeat:
+      count: "{{ (seconds / interval) | round(0, 'ceil') | int }}"
+      sequence:
+        - variables:
+            elapsed: "{{ (repeat.index - 1) * interval }}"
+            remaining: "{{ [interval, seconds - elapsed] | min }}"
+            level: "{{ (initial + (final_level - initial) * (elapsed / seconds) ** exponent) | round | int }}"
+        - repeat:
+            sequence:
+              - action: light.turn_on
+                target:
+                  entity_id: !input lamp
+                data:
+                  brightness_pct: "{{ level }}"
+              - wait_template: "{{ is_state(lamp, 'on') }}"
+                timeout: "00:00:30"
+                continue_on_timeout: false
+              - wait_template: "{{ not is_state(lamp, 'on') }}"
+                timeout:
+                  seconds: "{{ remaining }}"
+              - variables:
+                  remaining: "{{ wait.remaining }}"
+              - if: "{{ wait.completed }}"
+                then:
+                  - if: "{{ not is_state(lamp, 'off') }}"
+                    then:
+                      - stop: Light stopped reporting its state.
+                  - choose:
+                      - conditions: "{{ off_mode == 'cancel' }}"
+                        sequence:
+                          - stop: Sunrise cancelled when light switched off.
+                      - conditions: "{{ off_mode == 'pause' }}"
+                        sequence:
+                          - wait_template: "{{ is_state(lamp, 'on') }}"
+                      - conditions: "{{ off_mode == 'snooze' }}"
+                        sequence:
+                          - delay:
+                              minutes: !input snooze_minutes
+            until: "{{ remaining <= 0 }}"
+  - action: light.turn_on
+    target:
+      entity_id: !input lamp
+    data:
+      brightness_pct: "{{ final_level }}"
+  - if: "{{ shutoff_minutes > 0 }}"
+    then:
+      - wait_template: "{{ not is_state(lamp, 'on') }}"
+        timeout:
+          minutes: "{{ shutoff_minutes }}"
+      - if: "{{ not wait.completed and is_state(lamp, 'on') }}"
+        then:
+          - action: light.turn_off
+            target:
+              entity_id: !input lamp
