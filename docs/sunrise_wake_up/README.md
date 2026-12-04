@@ -16,7 +16,34 @@ Under **Day groups**, edit the two defaults or add a **Time** trigger for each n
 
 Each time marks the **start** of a sunrise in Home Assistant's local time zone. For full brightness at 07:00 with a 30-minute sunrise, set the start to 06:30. A group with no weekday restriction runs daily. To skip a group temporarily, disable its trigger from the menu. If two groups start at the same time, only one sunrise runs. An active run, including a pause, snooze or shutoff countdown, ignores additional starts.
 
-Choose the initial and final brightness, duration and update interval. Linear adds equal brightness increments. Quadratic and cubic start slowly and brighten faster near the end. Custom raises the elapsed fraction of the sunrise to your chosen exponent. Values below 1 brighten faster at the start. The last update applies the exact final setting even when the interval does not divide the duration evenly.
+## Brightness curves
+
+The curve controls how quickly the light brightens between its initial and final settings. The chart uses a 30-minute sunrise from 1% to 100%, with updates every 10 seconds.
+
+![Light brightness over 30 minutes. The custom 0.5 curve brightens fastest at first, followed by linear, quadratic and cubic. All four finish at 100%.](brightness-curves.png)
+
+| Curve | Brightness after 15 min | How it feels |
+| --- | ---: | --- |
+| Linear | 50% | Brightness increases in equal increments. |
+| Quadratic (default) | 26% | A gentle start, with most of the brightening in the second half. |
+| Cubic | 13% | Stays dim longer than quadratic, then brightens more steeply near the end. |
+| Custom (0.5 shown) | 71% | Brightens quickly at first, then more gradually. |
+
+For **Custom**, an exponent of 1 gives the linear curve, 2 gives quadratic and 3 gives cubic. Choose a value between 0 and 1 for a faster start, or above 1 for a slower start. For example, the default custom exponent of 1.5 falls between linear and quadratic.
+
+### Brightness update interval (advanced)
+
+The default 10-second interval works well for most wake-up routines. If the light brightens in noticeable jumps, try a shorter interval.
+
+The interval sets how often the blueprint sends a brightness command. Each command uses a whole percentage. For a linear fade from 10% to 20% over 10 minutes, brightness rises by one percentage point per minute.
+
+| Update interval | What the lamp receives |
+| --- | --- |
+| 10 seconds (default) | Six commands per minute. Several consecutive commands send the same rounded brightness. |
+| 1 minute | Each whole percentage in order, from 10% through 20%. |
+| 2 minutes | 10%, 12%, 14%, 16%, 18%, then 20%. The larger jumps can be more noticeable. |
+
+With a quadratic or cubic curve, levels can repeat near the start and jump by several points near the end, even with the same interval. The last update always applies the final brightness.
 
 ## Manual light control
 
@@ -29,10 +56,20 @@ Choose what happens when Home Assistant sees the light switch off during the sun
 | Pause | Wait for the light to turn on, restore the current step and resume the timer. |
 | Snooze | Wait for the configured snooze duration, then restore the current step and resume the timer. |
 
-Brightness adjustments while the light stays on last until the next scheduled update. Set **Time at final brightness** to turn the light off after the sunrise. Zero leaves it on. Switching the light off during the countdown ends that run.
+Brightness adjustments while the light stays on last until the next scheduled update.
+
+## After the sunrise
+
+Use **When the sunrise finishes** to choose what happens once the lamp reaches its final brightness.
+
+| Option | Result |
+| --- | --- |
+| Leave the light on | Keep the final brightness until someone or another automation changes it. |
+| Turn off | Choose how long the light stays on after your wake-up routine. At 0 minutes (the default), it turns off right away. Switching it off during the countdown cancels the timer. |
+| Run custom actions | Run the sequence in **Custom actions after sunrise**, for example to play music or activate a scene. The lamp stays at its final brightness unless an action changes it. |
+
+By default, the light stays on after your wake-up routine.
 
 ## Updates
 
 In **Settings → Automations & scenes → Blueprints**, open the blueprint menu and select **Re-import blueprint** to apply an update.
-
-When upgrading from the version with separate weekday and weekend inputs, note your chosen times and days before re-importing. Open each existing automation, enter those settings under **Day groups** and save. This version uses the two default groups until you configure your own.

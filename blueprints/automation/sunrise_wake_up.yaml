@@ -45,6 +45,10 @@ blueprint:
         number: {min: 1, max: 100, step: 1, unit_of_measurement: "%"}
     curve:
       name: Brightness curve
+      description: >-
+        Linear brightens evenly. Quadratic starts gently, and cubic stays dim longer.
+        Custom lets you choose the exponent, including values below 1 for a faster start.
+        [Compare the brightness curves](https://github.com/krystiankomor/home-assistant-blueprints/blob/main/docs/sunrise_wake_up/README.md#brightness-curves).
       default: quadratic
       selector:
         select:
@@ -56,7 +60,10 @@ blueprint:
       selector:
         number: {min: 0.1, max: 10, step: 0.1, mode: box}
     interval:
-      name: Brightness update interval
+      name: Brightness update interval (advanced)
+      description: >-
+        The default 10-second interval works well for most wake-up routines. If the light brightens in noticeable jumps, try a shorter interval.
+        [See update interval examples](https://github.com/krystiankomor/home-assistant-blueprints/blob/main/docs/sunrise_wake_up/README.md#brightness-update-interval-advanced).
       default: 10
       selector:
         number: {min: 1, max: 300, step: 1, unit_of_measurement: s, mode: box}
@@ -71,12 +78,31 @@ blueprint:
       default: 9
       selector:
         number: {min: 1, max: 60, step: 1, unit_of_measurement: min, mode: box}
+    finish_mode:
+      name: When the sunrise finishes
+      description: Choose what happens when the light reaches its final brightness.
+      default: keep_on
+      selector:
+        select:
+          options:
+            - label: Leave the light on
+              value: keep_on
+            - label: Turn off
+              value: turn_off
+            - label: Run custom actions
+              value: custom
     shutoff_minutes:
-      name: Time at final brightness
-      description: Set to zero to leave the light on.
+      name: Shutoff delay
+      description: Choose how long the light stays on after your wake-up routine. At 0 minutes (the default), it turns off right away.
       default: 0
       selector:
         number: {min: 0, max: 240, step: 1, unit_of_measurement: min, mode: box}
+    finish_actions:
+      name: Custom actions after sunrise
+      description: Used only with Run custom actions. For example, start a playlist or activate a scene.
+      default: []
+      selector:
+        action: {}
 
 mode: single
 max_exceeded: silent
@@ -92,6 +118,7 @@ variables:
   custom_power: !input custom_power
   off_mode: !input off_mode
   shutoff_minutes: !input shutoff_minutes
+  finish_mode: !input finish_mode
 
 actions:
   - if: "{{ final_level < initial }}"
@@ -145,13 +172,19 @@ actions:
       entity_id: !input lamp
     data:
       brightness_pct: "{{ final_level }}"
-  - if: "{{ shutoff_minutes > 0 }}"
-    then:
-      - wait_template: "{{ not is_state(lamp, 'on') }}"
-        timeout:
-          minutes: "{{ shutoff_minutes }}"
-      - if: "{{ not wait.completed and is_state(lamp, 'on') }}"
-        then:
+  - choose:
+      - conditions: "{{ finish_mode == 'custom' }}"
+        sequence: !input finish_actions
+      - conditions: "{{ finish_mode == 'turn_off' }}"
+        sequence:
+          - if: "{{ shutoff_minutes > 0 }}"
+            then:
+              - wait_template: "{{ not is_state(lamp, 'on') }}"
+                timeout:
+                  minutes: "{{ shutoff_minutes }}"
+              - if: "{{ wait.completed or not is_state(lamp, 'on') }}"
+                then:
+                  - stop: Light switched off or became unavailable during the shutoff delay.
           - action: light.turn_off
             target:
               entity_id: !input lamp
