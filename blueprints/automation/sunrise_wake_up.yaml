@@ -1,11 +1,11 @@
 blueprint:
   name: Wake-up Light with Sunrise Effect
-  description: Gradually brighten a light on two independent schedules. Choose how the sunrise responds when someone switches the light off.
+  description: Gradually brighten a light on weekly schedules you define. Choose how the sunrise responds when someone switches the light off.
   domain: automation
   author: krystiankomor
   source_url: https://github.com/krystiankomor/home-assistant-blueprints/blob/main/blueprints/automation/sunrise_wake_up.yaml
   homeassistant:
-    min_version: "2024.10.0"
+    min_version: "2025.8.0"
   input:
     lamp:
       name: Dimmable light
@@ -13,30 +13,20 @@ blueprint:
         entity:
           filter:
             - domain: light
-    weekday_time:
-      name: Weekday sunrise start
-      default: "06:30:00"
+    schedules:
+      name: Day groups
+      description: Add a Time trigger for each group, choose its start time and days of the week, and rename it from its menu.
+      default:
+        - alias: Weekdays
+          trigger: time
+          at: "06:20:00"
+          weekday: [mon, tue, wed, thu, fri]
+        - alias: Weekend
+          trigger: time
+          at: "07:30:00"
+          weekday: [sat, sun]
       selector:
-        time: {}
-    weekday_days:
-      name: Weekday schedule days
-      description: Clear all days to disable this schedule.
-      default: [mon, tue, wed, thu, fri]
-      selector:
-        select: &days
-          multiple: true
-          options: [mon, tue, wed, thu, fri, sat, sun]
-    weekend_time:
-      name: Weekend sunrise start
-      default: "08:00:00"
-      selector:
-        time: {}
-    weekend_days:
-      name: Weekend schedule days
-      description: Clear all days to disable this schedule.
-      default: [sat, sun]
-      selector:
-        select: *days
+        trigger: {}
     duration:
       name: Sunrise duration
       default: 30
@@ -90,17 +80,9 @@ blueprint:
 
 mode: single
 max_exceeded: silent
-triggers:
-  - trigger: time
-    at: !input weekday_time
-    id: weekday
-  - trigger: time
-    at: !input weekend_time
-    id: weekend
+triggers: !input schedules
 
 variables:
-  weekday_days: !input weekday_days
-  weekend_days: !input weekend_days
   lamp: !input lamp
   duration: !input duration
   interval: !input interval
@@ -110,13 +92,6 @@ variables:
   custom_power: !input custom_power
   off_mode: !input off_mode
   shutoff_minutes: !input shutoff_minutes
-
-conditions:
-  - condition: template
-    value_template: >-
-      {% set day = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'][now().weekday()] %}
-      {{ (trigger.id == 'weekday' and day in weekday_days)
-         or (trigger.id == 'weekend' and day in weekend_days) }}
 
 actions:
   - if: "{{ final_level < initial }}"

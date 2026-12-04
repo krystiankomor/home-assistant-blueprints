@@ -4,7 +4,7 @@ A collection of reusable automations for Home Assistant.
 
 ## Available blueprints
 
-- [Wake-up Light with Sunrise Effect](docs/sunrise_wake_up/README.md) — Gradually brighten a light on separate weekday and weekend schedules, with optional snooze and automatic shutoff.
+- [Wake-up Light with Sunrise Effect](docs/sunrise_wake_up/README.md) — Gradually brighten a light on a weekly schedule with custom day groups, with optional snooze and automatic shutoff.
 
 ## Contributing
 
